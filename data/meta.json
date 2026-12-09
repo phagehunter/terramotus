@@ -26,8 +26,8 @@
   },
   "floods": {
    "title": "Floods",
-   "returned": 29,
-   "events": 29
+   "returned": 28,
+   "events": 28
   },
   "landslides": {
    "title": "Landslides",
@@ -46,7 +46,7 @@
   },
   "severeStorms": {
    "title": "Severe Storms",
-   "returned": 7,
+   "returned": 8,
    "events": 7
   },
   "snow": {
@@ -71,8 +71,8 @@
   },
   "wildfires": {
    "title": "Wildfires",
-   "returned": 544,
-   "events": 544
+   "returned": 539,
+   "events": 539
   }
  },
  "failed": [],
