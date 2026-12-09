@@ -1,0 +1,53 @@
+name: forest
+
+# Every Monday: find this week's forest-clearing hotspots from the Global Nature Watch alerts,
+# check each against Sentinel-2 images, and rebuild the site. Needs the repository secret
+# GFW_API_KEY (Settings > Secrets and variables > Actions). The scripts read the key from the
+# environment and never print it. A failed step commits nothing; the next run tries again.
+# Start it by hand from the Actions tab with "Run workflow".
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site   # shared with the floods job, so the two never push at once
+  cancel-in-progress: false
+
+jobs:
+  forest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GFW_API_KEY: ${{ secrets.GFW_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-evidence.txt
+      - name: Install the pinned packages
+        run: pip install -r requirements-evidence.txt
+      - name: Find this week's hotspots
+        run: python3 hotspots.py
+      - name: Check them against Sentinel-2
+        run: python3 evidence_forest.py
+      - name: Rebuild the site
+        run: python3 build.py --prune-images
+      - name: Commit when something changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data records assets/evidence index.html floods hotspots sitemap.xml llms.txt
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+          git commit -m "Forest: weekly hotspots $(date -u +%Y-%m-%d)"
+          git pull --rebase
+          git push
