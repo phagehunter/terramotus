@@ -3,9 +3,9 @@
  "source_url": "https://eonet.gsfc.nasa.gov/",
  "api_docs": "https://eonet.gsfc.nasa.gov/docs/v3",
  "endpoint": "https://eonet.gsfc.nasa.gov/api/v3/categories/<category>?status=all&days=30&limit=1000",
- "snapshot": "2026-12-07T08:11:31Z",
+ "snapshot": "2026-12-07T08:51:02Z",
  "window_days": 30,
- "window_start": "2026-11-07T08:11:31Z",
+ "window_start": "2026-11-07T08:51:02Z",
  "events": 591,
  "observations": 1222,
  "categories": {
