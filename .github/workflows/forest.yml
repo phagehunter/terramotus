@@ -26,6 +26,8 @@ jobs:
       GFW_API_KEY: ${{ secrets.GFW_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # the latest main once this job reaches the front of the queue, not the commit it was started on
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
