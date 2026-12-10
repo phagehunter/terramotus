@@ -1,10 +1,11 @@
-name: refresh
+name: floods
 
-# Takes a fresh snapshot of NASA EONET every six hours and commits it only when
-# the events changed. EONET needs no key; the run makes thirteen requests (one
-# per category) and nothing else. Trigger it by hand from the Actions tab with
-# "Run workflow". GitHub pauses scheduled workflows after 60 days without a
-# push by a person; re-enable it from the Actions tab if that happens.
+# Every six hours: take a fresh NASA EONET snapshot, record the flood list, look for published
+# flood maps, measure floods that have a new Sentinel-1 radar pass since their last record, and
+# rebuild the site. Commits only when something changed; a failed step commits nothing, and the
+# next run tries again. No key is needed. Start it by hand from the Actions tab with
+# "Run workflow". GitHub pauses scheduled workflows after 60 days without a push by a person;
+# re-enable it from the Actions tab if that happens.
 
 on:
   schedule:
@@ -15,29 +16,41 @@ permissions:
   contents: write
 
 concurrency:
-  group: refresh
+  group: site   # shared with the forest job, so the two never push at once
   cancel-in-progress: false
 
 jobs:
-  snapshot:
+  floods:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Fetch the last 30 days from EONET
-        run: python3 fetch_data.py
-      - name: Rebuild the page and commit when the events changed
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-evidence.txt
+      - name: Install the pinned packages
+        run: pip install -r requirements-evidence.txt
+      - name: Snapshot EONET and record the flood list
         run: |
-          if git diff --quiet -- data/events.json; then
-            echo "events unchanged; keeping the previous snapshot"
-            git checkout -- data
-            exit 0
-          fi
-          python3 build.py
+          python3 fetch_data.py
+          python3 record_events.py
+      - name: Look for published flood maps
+        run: python3 links.py
+      - name: Measure floods with a new radar pass
+        run: python3 evidence_floods.py --new-passes-only
+      - name: Rebuild the site
+        run: python3 build.py --prune-images
+      - name: Commit when something changed
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/events.json data/meta.json index.html sitemap.xml
-          git commit -m "Refresh EONET snapshot $(python3 -c 'import json;print(json.load(open("data/meta.json"))["snapshot"])')"
+          git add -A data records assets/evidence index.html floods hotspots sitemap.xml llms.txt
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+          git commit -m "Floods: EONET snapshot $(python3 -c 'import json;print(json.load(open("data/meta.json"))["snapshot"])')"
+          git pull --rebase
           git push

@@ -1,83 +1,91 @@
 # Terra Motus
 
-Natural events on Earth in the last 30 days, from NASA's Earth Observatory Natural Event Tracker (EONET), as one plain table that refreshes itself every six hours.
+Floods and forest-clearing hotspots worldwide, each checked against satellite images and kept as dated records. Floods come from NASA EONET and are checked with Sentinel-1 radar. Hotspots come from the Global Nature Watch forest alerts and are checked with Sentinel-2 greenness. The page explains the link to infectious disease and issues no disease alerts.
 
 Live at **https://curtishoffmann.com/terramotus/**
 
 ![Terra Motus social preview](assets/og-image.png)
 
-## What it does
+## What it shows
 
-- **One row per event.** Date of the most recent observation, category, event name linked to the source agency's report, size (burned area, wind speed or ice area where EONET records one), number of observations, and the position of the latest observation. Newest first.
-- **Search, filter, sort.** A labeled search box, one button per category with its count, and sortable columns. The view is kept in the address bar (`#cat=wildfires&q=portugal`), so it can be shared.
-- **Honest status line.** "N events in the last 30 days, snapshot <time> UTC" is computed from the data at build time. Earlier versions said "Archived N records" while storing nothing.
-- **Light.** The page is static HTML with a 5 KB script; the old version downloaded about 2.5 MB from EONET on every visit and showed at most 50 events per category.
+- **Map and table.** Every current flood and forest-clearing hotspot on one world map and in one table with search, a hazard filter and sorting.
+- **A page per flood.** The source agency, dates, radar status, and the first and latest radar passes after the flood, each with before, after and change images.
+- **A page per hotspot.** Alerted area by day, the alert systems that detected it, and the Sentinel-2 check, with images or a plain-words reason when it can't say.
+- **Method and limits.** [docs/flood-evidence.md](docs/flood-evidence.md) and [docs/forest-evidence.md](docs/forest-evidence.md).
 
-Plain HTML, CSS and JavaScript. No framework, no tracking, no account. The only outside requests from a visitor's browser are two Google Fonts (Outfit and Crimson Pro).
+The site is static HTML. It works without JavaScript and makes no requests to other sites. `assets/app.js` only adds search, filter and sorting.
 
-## Data
+## How it updates
 
-Everything comes from [NASA EONET v3](https://eonet.gsfc.nasa.gov/), a service of NASA's Earth Science Data Systems program that curates natural events from NASA and partner agencies (GDACS, the Joint Typhoon Warning Center, the National Hurricane Center, InciWeb, the U.S. National Ice Center, the Smithsonian Global Volcanism Program and others). API documentation: https://eonet.gsfc.nasa.gov/docs/v3.
+| Workflow | When | Steps |
+|---|---|---|
+| `.github/workflows/refresh.yml` (floods) | Every 6 hours | `fetch_data.py` → `record_events.py` → `links.py` → `evidence_floods.py --new-passes-only` → `build.py --prune-images` |
+| `.github/workflows/forest.yml` (forest) | Mondays 06:00 UTC | `hotspots.py` → `evidence_forest.py` → `build.py --prune-images` |
 
-`fetch_data.py` makes one request per category, thirteen in all:
+Each job commits only when something changed, as `github-actions[bot]`. A failed step commits nothing, and the next run tries again. Both jobs share one concurrency group, so they never push at the same time. Start either by hand with "Run workflow" in the Actions tab. GitHub pauses scheduled workflows after 60 days without a push by a person; re-enable them from the Actions tab if that happens.
 
-```
-https://eonet.gsfc.nasa.gov/api/v3/categories/<category>?status=all&days=30&limit=1000
-```
+**Key.** The forest job needs a free Global Nature Watch data key, stored as the repository secret `GFW_API_KEY`. The scripts read it from the environment or from `~/.config/terramotus/gfw-api-key`, and never print it.
 
-EONET needs no key and publishes no formal rate limit. The script identifies itself with a User-Agent naming this repository, waits one second between requests, retries twice on network or 5xx errors, and at four runs a day makes about 52 requests a day. EONET caps a response at the requested limit and has no offset parameter, so if a response comes back exactly at the limit the window is split in half with `start=` and `end=` and both halves are requested again until every window is under the limit. The response limit therefore never truncates the count, which is the bug that made the old page show 50 wildfires when EONET had several hundred.
+## Records and replay
 
-What is kept, per event: id, title, category, the date of the **most recent** observation (the old page used the oldest), the first observation date when it differs, the number of observations, the latitude and longitude of the most recent observation, its magnitude and unit when EONET gives one, the first source URL and source id, and the closing date for closed events. An event is kept when its most recent observation falls inside the last 30 days. The field names are documented at the top of `fetch_data.py`; `data/meta.json` records the snapshot time, window, per-category counts, any failed request, the endpoint and the number of requests made.
+Every result is a line in `records/<YYYY-MM>/*.jsonl`, and lines are only ever added:
 
-Two quirks of the upstream data are handled and worth knowing:
-
-- Floods arrive as polygons (and a few other categories do too). The page shows the centroid of the outer ring and marks it with ≈.
-- Some GDACS flood polygons come with latitude and longitude in the wrong order. The script swaps a pair back when it is impossible as given (a latitude beyond 90°); a swapped pair that is still inside both ranges cannot be told apart and is passed through as EONET supplies it. The source report is the place to confirm a location.
-
-If one category's request fails, the others are still saved and the page shows a notice naming the failed category; the next run tries again. If every request fails, the script exits with an error and nothing is written.
-
-Nobody reviews a snapshot before it goes live, so `fetch_data.py` also guards against a malformed or tampered response. A source link is kept only when it is an `http://` or `https://` address; any other kind (`javascript:`, `data:` and so on) is dropped, the EONET link is tried in its place, and failing that the event name is shown as plain text. `build.py` checks the scheme again where it writes the link. A title longer than 200 characters is cut, and at most 5,000 events are kept, newest first (the snapshots up to November 2026 held between 723 and 934). `data/meta.json` records what the guards did under `guards`, and the run log prints a line when any of them acted.
-
-## How the snapshot updates
-
-`.github/workflows/refresh.yml` runs at 00:17, 06:17, 12:17 and 18:17 UTC and on demand ("Run workflow" in the Actions tab). It runs `fetch_data.py`, and if `data/events.json` is unchanged it stops without committing; otherwise it runs `build.py` and commits `data/`, `index.html` and `sitemap.xml` as `github-actions[bot]`. GitHub Pages then redeploys. The snapshot time shown on the page is therefore the time the data last changed.
-
-GitHub disables scheduled workflows after 60 days without a push by a person; if the page stops updating, re-enable the workflow from the Actions tab.
-
-## Refreshing and building locally
+| File | One line per |
+|---|---|
+| `events.jsonl` | flood that is new or changed in EONET, plus the list of flood ids whenever it changes |
+| `evidence.jsonl` | measurement (radar pass or Sentinel-2 check), with every input, setting and image path |
+| `coverage.jsonl` | flood or hotspot per run, with its status and the reason when it can't say |
+| `hotspots.jsonl` | hotspot per weekly run |
+| `scans.jsonl` | weekly scan: data version, window, unreadable squares, system check |
+| `links.jsonl` | published flood map found for a flood |
 
 ```bash
-python3 fetch_data.py     # query EONET and rewrite data/events.json and data/meta.json
-python3 build.py          # regenerate index.html and sitemap.xml from src/template.html and the data
+python3 asof.py 2026-12-09
 ```
 
-Both need only Python 3 (3.9 or later, standard library). `fetch_data.py --from-dir some/dir` converts saved responses named `eonet_<category>.json` instead of querying. Open the site by serving the folder (`python3 -m http.server`) or by opening `index.html` directly; the page does not fetch anything at run time.
+`asof.py` rebuilds the whole site as it stood at the end of that day into `replay/2026-12-09/`, from the records alone. The live site keeps only the images its current pages use. Older images stay in git history.
 
-To change the prose, edit `src/template.html` and run `build.py` again. Do not edit `index.html` by hand; it is overwritten by every refresh.
+## Running locally
+
+```bash
+pip install -r requirements-evidence.txt
+python3 fetch_data.py && python3 record_events.py
+python3 evidence_floods.py --new-passes-only
+python3 hotspots.py && python3 evidence_forest.py
+python3 build.py
+```
+
+`build.py`, `fetch_data.py`, `record_events.py`, `links.py`, `hotspots.py` and `asof.py` need only the Python standard library. The two evidence scripts need the pinned packages. Serve the folder with any static file server to view it.
 
 ## Repository layout
 
 ```
-index.html                 built page (do not edit by hand)
-src/template.html          page template
-build.py                   renders the rows, counts, JSON-LD and sitemap from the data
-fetch_data.py              takes the EONET snapshot
-data/events.json           the current snapshot, one compact record per event
-data/meta.json             snapshot time, window, per-category counts and errors, endpoint
-assets/styles.css          stylesheet
-assets/app.js              search, category filter, sort, URL-hash state
-assets/favicon.svg         icon, plus favicon-32.png and apple-touch-icon.png
-assets/og-image.png        social preview (1200×630)
-.github/workflows/refresh.yml   the six-hourly snapshot
-robots.txt, sitemap.xml, llms.txt, LICENSE
+index.html, floods/, hotspots/     built pages (do not edit by hand)
+build.py                           builds every page, sitemap.xml and llms.txt from the records
+asof.py                            replays the site as of a past day
+worldmap.py, src/world-land.txt    the map: Natural Earth land in the Equal Earth projection
+fetch_data.py, record_events.py    EONET snapshot and the flood list in the records
+links.py                           published flood maps (UNOSAT on HDX, Sentinel Asia)
+evidence_floods.py                 Sentinel-1 radar check of each flood
+hotspots.py                        weekly forest-clearing hotspots from Global Nature Watch
+evidence_forest.py                 Sentinel-2 check of each hotspot
+records/                           every result, dated, add-only
+assets/evidence/                   current evidence images (WebP)
+assets/styles.css, assets/app.js   style and the table script
+data/                              current EONET snapshot and the square list for the forest scan
+docs/                              method notes
+.github/workflows/                 the two jobs
 ```
 
-## Earlier version
+## Sources and licenses
 
-The first version (April 2026) was a single HTML file that asked EONET for up to 50 events per category on every page view, dated each event by its oldest observation, and announced "Archived N Global Records" while storing nothing. This version moves the fetch into a scheduled job, keeps the full count, dates events by their latest observation, renders the table as static HTML, and documents the source.
+- **Floods:** NASA EONET (events from GDACS).
+- **Images:** Copernicus Sentinel-1 RTC and Sentinel-2 L2A, through Microsoft Planetary Computer.
+- **Forest alerts:** Global Integrated Disturbance Alerts (UMD/GLAD and WUR, CC BY 4.0), through Global Nature Watch.
+- **Forest masks:** JRC Global Forest Cover 2020; UMD tree cover 2000; SBTN Natural Lands Map v1.1.
+- **Land cover:** ESA WorldCover 2021 (CC BY 4.0).
+- **Map:** Natural Earth (public domain).
 
-## License
-
-Code is released under the MIT License. The event data is NASA EONET's and is redistributed here unchanged apart from selection and rounding; please credit NASA EONET and the source agency named in each record when reusing it.
+Code is released under the MIT License. Please credit the sources above when reusing the data.
 
 Made by [Curtis Hoffmann](https://curtishoffmann.com/).

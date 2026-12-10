@@ -1,27 +1,8 @@
 # Terra Motus
 
-> A table by Curtis Hoffmann of natural events on Earth observed in the last 30 days, from NASA's Earth Observatory Natural Event Tracker (EONET) v3. A scheduled job snapshots EONET every six hours into the repository; the page is rebuilt from that snapshot and fetches nothing at run time.
+Floods and forest-clearing hotspots worldwide. The site checks each one against Sentinel-1 radar or Sentinel-2 images and gives its dates and sources. It issues no disease alerts.
 
-Site: https://curtishoffmann.com/terramotus/
-Source: https://github.com/phagehunter/terramotus
-
-## What it shows
-
-- One row per event: date of the most recent observation, category, event name linked to the source agency's report, size (burned area, wind speed or ice area where EONET gives one), number of observations, and the position of the most recent observation (polygon centroids marked ≈). Newest first.
-- Thirteen EONET categories: drought, dust and haze, earthquakes, floods, landslides, manmade, sea and lake ice, severe storms, snow, temperature extremes, volcanoes, water color, wildfires. Many are quiet for weeks at a time.
-- Search, one filter button per category, sortable columns; the view is kept in the URL hash (#cat=wildfires&q=portugal&sort=m:desc).
-- The status line "N events in the last 30 days, snapshot <time> UTC" is computed from the data.
-
-## Data
-
-- NASA EONET v3, https://eonet.gsfc.nasa.gov/ (API docs https://eonet.gsfc.nasa.gov/docs/v3). One request per category: https://eonet.gsfc.nasa.gov/api/v3/categories/<category>?status=all&days=30&limit=1000, with the window split by start/end dates when a response hits the limit. No key, no rate limit published; about 52 requests a day.
-- Snapshot: https://curtishoffmann.com/terramotus/data/events.json (one compact record per event; field names at the top of fetch_data.py) and https://curtishoffmann.com/terramotus/data/meta.json (snapshot time, window, per-category counts, failed requests, endpoint).
-- Refresh: .github/workflows/refresh.yml runs every six hours and commits only when the events changed.
-- Known upstream quirk: some GDACS flood polygons arrive with latitude and longitude swapped; impossible pairs are swapped back, others are shown as supplied.
-- Code MIT-licensed; the data is NASA EONET's, credit NASA EONET and the source agency named in each record.
-
-## Contact
-
-- Author: Curtis Hoffmann, https://curtishoffmann.com/
-- Issues: https://github.com/phagehunter/terramotus/issues
-- Sitemap: https://curtishoffmann.com/terramotus/sitemap.xml
+- Home: https://curtishoffmann.com/terramotus/
+- Flood method: https://github.com/phagehunter/terramotus/blob/main/docs/flood-evidence.md
+- Forest method: https://github.com/phagehunter/terramotus/blob/main/docs/forest-evidence.md
+- Records: https://github.com/phagehunter/terramotus/tree/main/records

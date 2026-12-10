@@ -38,6 +38,10 @@ Short keys in events.json
       only when it is an http:// or https:// address, otherwise an empty string
   si  source id (for example "InciWeb", "SIVolcano", "GDACS")
   x   date the event was closed, when EONET has closed it
+  ol  outline of the most recent observation when it is a Polygon or MultiPolygon:
+      a list of outer rings, each a list of [lon, lat] pairs rounded to 4 decimals and
+      thinned to at most MAX_RING_POINTS points (at most MAX_RINGS rings, largest first)
+  bb  bounding box of all outer rings, [west, south, east, north]
 
 Nobody reviews a snapshot before it is published, so three guards keep a
 malformed or tampered response from reaching the page as it came: a link is
@@ -78,6 +82,8 @@ USER_AGENT = "terramotus/2.0 (+https://github.com/phagehunter/terramotus)"
 MAX_TITLE = 200        # characters; a longer title is cut
 MAX_URL = 2000         # characters; a longer link is dropped
 MAX_EVENTS = 5000      # events kept, newest first
+MAX_RINGS = 4          # outer rings kept per outline, largest first
+MAX_RING_POINTS = 120  # points kept per ring (thinned evenly)
 
 
 def log(*a):
@@ -158,6 +164,48 @@ def point_of(geometry):
     return None, None
 
 
+def outline_of(geometry):
+    """(rings, bbox) for a Polygon or MultiPolygon, else (None, None).
+
+    rings: up to MAX_RINGS outer rings, largest first, each thinned to at most
+    MAX_RING_POINTS [lon, lat] pairs rounded to 4 decimals (about 11 m). Rings that
+    arrive as [lat, lon] (the GDACS quirk handled in point_of) are swapped back by the
+    same rule: only when the pair is impossible as given.
+    """
+    c = geometry.get("coordinates")
+    t = geometry.get("type")
+    if t == "Polygon" and c:
+        outers = [c[0]]
+    elif t == "MultiPolygon" and c:
+        outers = [poly[0] for poly in c if poly]
+    else:
+        return None, None
+    rings = []
+    for ring in outers:
+        pts = [[float(p[0]), float(p[1])] for p in ring if isinstance(p, list) and len(p) >= 2]
+        if len(pts) < 3:
+            continue
+        if abs(sum(p[1] for p in pts) / len(pts)) > 90 and abs(sum(p[0] for p in pts) / len(pts)) <= 90:
+            pts = [[p[1], p[0]] for p in pts]
+        if any(abs(p[1]) > 90 or abs(p[0]) > 180 for p in pts):
+            continue
+        rings.append(pts)
+    if not rings:
+        return None, None
+    rings.sort(key=len, reverse=True)
+    rings = rings[:MAX_RINGS]
+    out = []
+    for pts in rings:
+        step = max(1, -(-len(pts) // MAX_RING_POINTS))
+        thin = pts[::step]
+        if thin[-1] != pts[-1]:
+            thin.append(pts[-1])
+        out.append([[round(x, 4), round(y, 4)] for x, y in thin])
+    xs = [p[0] for r in out for p in r]
+    ys = [p[1] for r in out for p in r]
+    return out, [min(xs), min(ys), max(xs), max(ys)]
+
+
 def safe_url(*candidates):
     """The first candidate that is a plain http:// or https:// address, else an empty string.
 
@@ -222,6 +270,10 @@ def compact(event, since, flagged=None):
         rec["lo"] = round(lon, 3)
         if latest.get("type") != "Point":
             rec["g"] = latest.get("type")
+            rings, bbox = outline_of(latest)
+            if rings:
+                rec["ol"] = rings
+                rec["bb"] = bbox
     if latest.get("magnitudeValue") is not None:
         rec["m"] = latest["magnitudeValue"]
         if latest.get("magnitudeUnit"):
