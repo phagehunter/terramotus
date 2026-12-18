@@ -510,9 +510,19 @@ def last_coverage(subject):
 
 
 def has_new_pass(cat, bbox, since):
-    """True when Sentinel-1 RTC has any scene over bbox acquired after the date `since`."""
-    start = (day(since) + datetime.timedelta(days=1)).isoformat()
-    items = cat.search(collections=["sentinel-1-rtc"], bbox=bbox, datetime=f"{start}/{iso(utc_now())}", max_items=1).item_collection()
+    """True when Sentinel-1 RTC has any scene over bbox acquired after the date `since`.
+    A last pass dated today leaves nothing newer to find. If the search itself fails, the flood
+    is measured anyway (measure_passes has its own error handling), so one bad answer cannot
+    stop the run."""
+    now = utc_now()
+    start = day(since) + datetime.timedelta(days=1)
+    if start > now.date():
+        return False
+    try:
+        items = cat.search(collections=["sentinel-1-rtc"], bbox=bbox, datetime=f"{start.isoformat()}/{iso(now)}",
+                           max_items=1).item_collection()
+    except Exception:
+        return True
     return len(items) > 0
 
 
