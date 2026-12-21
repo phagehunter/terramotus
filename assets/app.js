@@ -48,6 +48,8 @@
       th.setAttribute("aria-sort", dir);
       var sign = dir === "ascending" ? 1 : -1;
       rows.sort(function (a, b) {
+        // Results of floods and hotspots are on different scales, so they sort within their own kind.
+        if (key === "v" && a.dataset.kind !== b.dataset.kind) return a.dataset.kind < b.dataset.kind ? -1 : 1;
         var x = a.dataset[key], y = b.dataset[key];
         if (key === "v") { x = parseFloat(x); y = parseFloat(y); }
         return (x < y ? -1 : x > y ? 1 : 0) * sign;

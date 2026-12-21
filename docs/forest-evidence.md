@@ -77,6 +77,14 @@ These studies link clearing to risk at the scale of regions and years. A hotspot
 
 Version 2 answers these two groups. To keep the test fair, it is scored on the next weekly run with the same marks, not on these hotspots.
 
+## Scored result (14 December 2026, version 2)
+
+The first scheduled weekly run scored version 2 with the same marks. The window was 17 November to 14 December, with alert data version v20261214.1.
+
+- **Pass mark 1, met:** 30 of 34 measured hotspots (88%) showed an excess drop of 0.10 or more, against the 80% set in advance.
+- **Pass mark 2, met:** all 51 hotspots got a status. 34 were `measured` and 17 `cannot_say`: 15 had too few alerted pixels clear of cloud and haze, and 2 too few clear pixels of nearby forest.
+- **Caveat:** many of these places were already hotspots in the week the fixes were designed, since clearing often continues for weeks in the same place.
+
 ## Limits
 
 - **Causes:** the alerts catch any loss of tree cover, natural or human-caused. Global Nature Watch advises against using them for area totals or trends, so records call the figure "alerted area".
