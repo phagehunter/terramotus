@@ -272,10 +272,12 @@ def save_image(arr, path, kind, mask=None, max_px=IMAGE_PX):
     if kind == "radar":
         g = np.clip((np.nan_to_num(arr, nan=-25) + 25) / 25, 0, 1)
         rgb = np.stack([g, g, g], -1)
-    else:  # change: 0 dB white, CUTOFF and more deep blue, gains left white-grey
-        v = np.clip(np.nan_to_num(arr) / (2 * CUTOFF_DB), 0, 1)
-        rgb = np.stack([1 - 0.85 * v, 1 - 0.6 * v, 1 - 0.25 * v], -1)
-        rgb[np.isnan(arr)] = 0.85
+    else:  # change, drawn for the site's dark page: no change is the page's own dark blue,
+        # ground that turned darker brightens toward water blue, unreadable pixels are slate.
+        v = np.clip(np.nan_to_num(arr) / (2 * CUTOFF_DB), 0, 1) ** 0.8
+        dark, water = np.array([7, 22, 41]) / 255, np.array([150, 210, 245]) / 255
+        rgb = dark + (water - dark) * v[..., None]
+        rgb[np.isnan(arr)] = np.array([52, 66, 88]) / 255
     img = Image.fromarray((rgb * 255).astype("uint8"))
     h, w = arr.shape
     scale = min(1.0, max_px / max(h, w))
