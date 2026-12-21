@@ -24,7 +24,7 @@ import worldmap
 ROOT = pathlib.Path(__file__).resolve().parent
 URL = "https://curtishoffmann.com/terramotus/"
 REPO = "https://github.com/phagehunter/terramotus"
-ASSET_VERSION = "2"
+ASSET_VERSION = "3"
 
 COUNTRY = {24: "Angola", 76: "Brazil", 170: "Colombia", 328: "Guyana", 360: "Indonesia", 430: "Liberia",
            450: "Madagascar", 508: "Mozambique", 598: "Papua New Guinea", 710: "South Africa", 740: "Suriname",
@@ -246,7 +246,7 @@ def page(title, description, path, body, up, scripts=False):
 <footer class="foot">
   <div class="wrap foot-grid">
     <p><span class="name">Terra Motus</span> by <a href="https://curtishoffmann.com/">Curtis Hoffmann</a>. Code under the MIT license, <a href="{REPO}">source on GitHub</a>.</p>
-    <p>Floods from <a href="https://eonet.gsfc.nasa.gov/">NASA EONET</a>. Radar and optical images from Copernicus Sentinel-1 and Sentinel-2, through <a href="https://planetarycomputer.microsoft.com/">Microsoft Planetary Computer</a>. Forest alerts from UMD/GLAD and WUR through <a href="https://www.globalnaturewatch.org/">Global Nature Watch</a> (CC BY 4.0). Land cover from ESA WorldCover 2021 (CC BY 4.0). Map from Natural Earth.</p>
+    <p>Floods from <a href="https://eonet.gsfc.nasa.gov/">NASA EONET</a>. Contains modified Copernicus Sentinel data 2025 and 2026, accessed through <a href="https://planetarycomputer.microsoft.com/">Microsoft Planetary Computer</a>. Forest alerts from UMD/GLAD and WUR through <a href="https://www.globalnaturewatch.org/">Global Nature Watch</a> (CC BY 4.0). Land cover from ESA WorldCover 2021 (CC BY 4.0). Map from Natural Earth.</p>
   </div>
 </footer>
 {f'<script src="{up}assets/app.js?v={ASSET_VERSION}"></script>' if scripts else ''}
@@ -266,19 +266,19 @@ def world_map(floods, hotspots):
             continue
         x, y = worldmap.project(e["lo"], e["la"])
         label = f"Flood, {f['place']}, {day(e['d'])}"
-        marks.append(f'<a href="floods/{esc(f["id"])}/" class="m m-flood"><title>{esc(label)}</title>'
+        marks.append(f'<a href="floods/{esc(f["id"])}/" class="m m-flood" tabindex="-1"><title>{esc(label)}</title>'
                      f'<circle cx="{x}" cy="{y}" r="5"/></a>')
     for s in hotspots:
         lon, lat = s["rec"]["center"]
         x, y = worldmap.project(lon, lat)
         label = f"Forest-clearing hotspot, {', '.join(s['countries']) or s['rec']['region']}, {s['rec']['alerted_area_ha']:,.0f} ha alerted"
-        marks.append(f'<a href="hotspots/{esc(s["id"])}/" class="m m-forest"><title>{esc(label)}</title>'
-                     f'<rect x="{x - 4}" y="{y - 4}" width="8" height="8" transform="rotate(45 {x} {y})"/></a>')
+        marks.append(f'<a href="hotspots/{esc(s["id"])}/" class="m m-forest" tabindex="-1"><title>{esc(label)}</title>'
+                     f'<path d="M{x} {round(y - 5.7, 1)}L{round(x + 5.7, 1)} {y}L{x} {round(y + 5.7, 1)}L{round(x - 5.7, 1)} {y}Z"/></a>')
     eq = worldmap.project(0, 0)[1]
     t1, t2 = worldmap.project(0, 23.44)[1], worldmap.project(0, -23.44)[1]
     return f"""<svg class="world" viewBox="0 0 {w:g} {h:g}" role="img" aria-labelledby="map-title map-desc">
   <title id="map-title">Map of current floods and forest-clearing hotspots</title>
-  <desc id="map-desc">Circles mark {len(floods)} floods from NASA EONET and diamonds mark {len(hotspots)} forest-clearing hotspots. Each mark links to its page.</desc>
+  <desc id="map-desc">Circles mark {len(floods)} floods from NASA EONET and diamonds mark {len(hotspots)} forest-clearing hotspots. Each mark links to its page, and the table below lists the same places.</desc>
   <path class="land" d="{worldmap.land()}"/>
   <line class="lat" x1="0" x2="{w:g}" y1="{eq}" y2="{eq}"/>
   <line class="lat trop" x1="0" x2="{w:g}" y1="{t1}" y2="{t1}"/>
@@ -299,6 +299,28 @@ def flood_summary(f):
     if cov:
         return COVERAGE_FLOOD.get(cov["status"], cov["status"]), -1
     return "Not checked yet", -2
+
+
+def minus(s):
+    """Typographic minus sign for negative numbers."""
+    return str(s).replace("-", "\u2212")
+
+
+def pos(lat, lon):
+    return f"{abs(lat):.2f}°{'N' if lat >= 0 else 'S'}, {abs(lon):.2f}°{'E' if lon >= 0 else 'W'}"
+
+
+HZ_FLOOD = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle class="k-flood" cx="6" cy="6" r="4.5"/></svg>'
+HZ_FOREST = '<svg viewBox="0 0 12 12" aria-hidden="true"><path class="k-forest" d="M6 1.5L10.5 6L6 10.5L1.5 6Z"/></svg>'
+
+
+def flood_status(cov):
+    s = (cov or {}).get("status")
+    reason = f" {plain_reason(cov['reason'])}" if cov and cov.get("reason") else ""
+    return {"measured": "Sentinel-1 radar measured this flood.",
+            "waiting_for_pass": "Sentinel-1 radar is waiting for a pass." + reason,
+            "cannot_say": "Sentinel-1 radar can\u2019t say." + reason,
+            "outside_coverage": "This flood is outside Sentinel-1 radar coverage." + reason}.get(s, "Not checked yet.")
 
 
 def greenness(x):
@@ -324,8 +346,9 @@ def home(data):
         first = e.get("f") or e["d"]
         rows.append(
             f'<tr data-kind="flood" data-q="{esc((f["place"] + " flood " + e["t"]).lower())}" data-d="{e["d"][:10]}" data-v="{val:.4f}">'
-            f'<td><span class="kind kind-flood">Flood</span></td>'
-            f'<th scope="row"><a href="floods/{esc(f["id"])}/">{esc(f["place"])}</a></th>'
+            f'<td><span class="hz hz-flood">{HZ_FLOOD}Flood</span></td>'
+            f'<th scope="row"><a href="floods/{esc(f["id"])}/">{esc(f["place"])}</a>'
+            + (f'<span class="sub">{pos(e["la"], e["lo"])}</span>' if "la" in e else "") + '</th>'
             f'<td class="date">{span(first, e["d"])}</td>'
             f'<td>{esc(text)}</td></tr>')
     for s in spots:
@@ -335,35 +358,35 @@ def home(data):
         miss = ' <span class="flag">source missing</span>' if r.get("missing_systems") else ""
         rows.append(
             f'<tr data-kind="forest" data-q="{esc((where + " " + r["region"] + " forest clearing hotspot").lower())}" data-d="{r["last_alert"]}" data-v="{val:.4f}">'
-            f'<td><span class="kind kind-forest">Forest clearing</span></td>'
+            f'<td><span class="hz hz-forest">{HZ_FOREST}Forest clearing</span></td>'
             f'<th scope="row"><a href="hotspots/{esc(s["id"])}/">{esc(where)}</a>{miss}<span class="sub">{r["alerted_area_ha"]:,.0f} ha alerted</span></th>'
             f'<td class="date">{span(r["first_alert"], r["last_alert"])}</td>'
             f'<td>{esc(text)}</td></tr>')
     snap = day(meta["snapshot"])
-    alerts = f"{day(scan['window'][0])} to {day(scan['window'][1])}" if scan else ""
+    alerts = span(scan['window'][0], scan['window'][1]) if scan else ""
     n_measured_f = sum(1 for f in floods if f["passes"])
     n_measured_s = sum(1 for s in spots if s["evidence"])
     body = f"""
 <section class="intro wrap">
   <h1>Terra Motus</h1>
-  <p class="lead">Floods and forest clearing bring people into closer contact with dirty water, mosquitoes and wildlife. This page tracks both worldwide and checks each flood and hotspot against satellite images. Every result shows its dates and&nbsp;sources.</p>
+  <p class="lead">Floods raise contact with contaminated water. Forest clearing raises contact with mosquitoes and wildlife. This site tracks both worldwide and checks each flood and hotspot against satellite images. Each flood and hotspot page lists its dates and&nbsp;sources.</p>
   <p class="asof">EONET floods as of {snap}. Forest alerts from {alerts}.</p>
 </section>
 
 <section id="map" class="wrap block" aria-labelledby="map-h">
-  <h2 id="map-h">{len(floods)} floods and {len(spots)}&nbsp;forest-clearing&nbsp;hotspots</h2>
+  <h2 id="map-h">{len(floods)} floods and {len(spots)}&nbsp;forest\u2011clearing&nbsp;hotspots</h2>
   <figure class="map-fig">
     {world_map(floods, spots)}
     <figcaption class="legend">
-      <span><svg viewBox="0 0 12 12" aria-hidden="true"><circle class="k-flood" cx="6" cy="6" r="4.5"/></svg>Flood report from NASA EONET</span>
-      <span><svg viewBox="0 0 12 12" aria-hidden="true"><rect class="k-forest" x="2.5" y="2.5" width="7" height="7" transform="rotate(45 6 6)"/></svg>Forest-clearing hotspot, last 28 days</span>
+      <span><svg viewBox="0 0 12 12" aria-hidden="true"><circle class="k-flood" cx="6" cy="6" r="4.5"/></svg>Flood</span>
+      <span><svg viewBox="0 0 12 12" aria-hidden="true"><path class="k-forest" d="M6 1.5L10.5 6L6 10.5L1.5 6Z"/></svg>Forest-clearing hotspot, last 28 days</span>
       <span class="tropics">Dotted lines mark the tropics.</span>
     </figcaption>
   </figure>
 </section>
 
 <section id="list" class="wrap block" aria-labelledby="list-h">
-  <h2 id="list-h">Every flood and hotspot</h2>
+  <h2 id="list-h">Floods and hotspots</h2>
   <p class="deck">Sentinel-1 radar measured {"all " + str(len(floods)) if n_measured_f == len(floods) else f"{n_measured_f} of the {len(floods)}"} floods and Sentinel-2 measured {"all " + str(len(spots)) if n_measured_s == len(spots) else f"{n_measured_s} of the {len(spots)}"} hotspots. Each place links to a page with its satellite images and full&nbsp;result.</p>
   <div class="tools" hidden>
     <label class="search"><span class="sr-only">Search a country or region</span><input id="q" type="search" placeholder="Search a country or region" autocomplete="off"></label>
@@ -403,16 +426,16 @@ def home(data):
 <section id="method" class="wrap block prose" aria-labelledby="method-h">
   <h2 id="method-h">Method</h2>
   <h3>Floods</h3>
-  <p>NASA EONET lists floods from the Global Disaster Alert and Coordination System, each with an outline. Inside each flood's outline, the page compares Sentinel-1 radar passes from before and after the flood. Standing water reflects little radar, so flooded ground turns darker. The page shows the first pass after the flood, nearest its peak, and the latest. It gives no flooded area in hectares, because a test against published flood maps found the area figures unreliable. <a href="{REPO}/blob/main/docs/flood-evidence.md">Full flood&nbsp;method</a>.</p>
+  <p>NASA EONET lists floods from the Global Disaster Alert and Coordination System, each with an outline. Inside each flood's outline, the page compares Sentinel-1 radar passes from before and after the flood. Standing water reflects little radar, so flooded ground turns darker. The page shows the first pass after the flood began and the latest pass. It gives no flooded area in hectares, because a test against published flood maps found the area figures unreliable. <a href="{REPO}/blob/main/docs/flood-evidence.md">Full flood&nbsp;method</a>.</p>
   <h3>Forest clearing</h3>
-  <p>Global Nature Watch publishes daily forest-disturbance alerts. Each week the places with the most alerted area in four world regions become hotspots. Only confident alerts in natural forest count, and a forest alert system (GLAD-L, GLAD-S2 or RADD) must also have detected each one. The page then uses Sentinel-2 images to compare greenness (NDVI) on the alerted ground with nearby forest that had no alerts. In its first test, 75% of measured hotspots showed a greenness drop at least 0.10 larger than nearby forest, short of its advance target of 80%, so the page presents the check as supporting evidence. <a href="{REPO}/blob/main/docs/forest-evidence.md">Full forest&nbsp;method</a>.</p>
+  <p>Global Nature Watch publishes daily forest-disturbance alerts. Each week the places with the most alerted area in four world regions become hotspots. Only confident alerts in natural forest count, and a forest alert system (GLAD-L, GLAD-S2 or RADD) must also have detected each one. The page then uses Sentinel-2 images to compare greenness (NDVI) on the alerted ground with nearby forest that had no alerts. In the first version of this check, 75% of measured hotspots showed a greenness drop at least 0.10 larger than in nearby forest, below the 80% target set in advance. The revised version met that target on its first scheduled weekly run, on 14 December 2026, with 30 of 34 measured hotspots (88%). <a href="{REPO}/blob/main/docs/forest-evidence.md">Full forest&nbsp;method</a>.</p>
   <h3>Limits</h3>
   <ul>
     <li>Alerts report any loss of tree cover, natural or human-caused. Global Nature Watch advises against using them for area totals or trends, so the page calls the figure &ldquo;alerted area.&rdquo;</li>
     <li>Clouds and haze obscure the ground in optical images, so many hotspots show &ldquo;Can't&nbsp;say&rdquo; for weeks.</li>
     <li>Global Nature Watch can change or withdraw data. When a forest alert system stops reporting in a region, hotspots there show a &ldquo;source missing&rdquo; mark.</li>
   </ul>
-  <p>Every result goes into a dated record, and the build script can recreate any past version of this page from those&nbsp;records. <a href="{REPO}">Records and code on GitHub</a>.</p>
+  <p>Every result goes into a dated record, and the build script can rebuild the text of any past version of this page from those records, and git history keeps the&nbsp;images. <a href="{REPO}">Records and code on GitHub</a>.</p>
 </section>
 """
     desc = (f"{len(floods)} floods and {len(spots)} forest-clearing hotspots worldwide. The site checks each one against "
@@ -431,6 +454,10 @@ def figure_set(images, up, label):
     return f'<div class="trio">{"".join(cells)}</div>' if cells else ""
 
 
+KEY_FLOOD = ('<p class="key">Dark areas in the radar images are smooth surfaces such as open water. In the change image, blue marks '
+             'ground that turned darker after the flood. Where the EONET flood outline fits inside the image, an orange line marks&nbsp;it.</p>')
+
+
 def flood_page(f):
     e, cov, up = f["event"], f["coverage"], "../../"
     src = safe_url(e.get("s"))
@@ -438,7 +465,7 @@ def flood_page(f):
     first = e.get("f") or e["d"]
     rows = [("Reported by", f'<a href="{esc(src)}">{esc(e.get("si") or "source agency")}</a>' if src else esc(e.get("si") or "")),
             ("First observation", day(first, True)), ("Latest observation", day(e["d"], True)),
-            ("EONET event", esc(e["id"]))]
+            ("Event ID", esc(e["id"]))]
     facts = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in rows if v)
     status = COVERAGE_FLOOD.get(cov["status"], cov["status"]) if cov else "Not checked yet"
     reason = f' {esc(plain_reason(cov["reason"]))}' if cov and cov.get("reason") else ""
@@ -454,29 +481,30 @@ def flood_page(f):
             head = "First and latest radar pass after the flood"
         r = p["results"]
         a = p["inputs"]["after"]
-        land = ", ".join(f"{k} {v * 100:.0f}%" for k, v in r.get("land_in_outline", {}).items() if v >= 0.01)
+        parts = [f"{v * 100:.0f}% {k}" for k, v in r.get("land_in_outline", {}).items() if v >= 0.01]
+        land = (", ".join(parts[:-1]) + " and " + parts[-1]) if len(parts) > 1 else "".join(parts)
         passes.append(f"""
   <section class="pass" aria-label="{esc(head)}">
     <h2>{esc(head)}</h2>
-    <p class="meta">{day(a['date'], True)}{f", {a['days_after_event']} days after the first observation" if a.get('days_after_event') is not None else ""}. The comparison uses {len(p['inputs']['before'])} earlier passes from the same&nbsp;orbit.</p>
+    <p class="meta">{day(a['date'], True)}{(", the same day as the first observation" if a.get('days_after_event') == 0 else f", {a['days_after_event']} days after the first observation") if a.get('days_after_event') is not None else ""}. The comparison uses {len(p['inputs']['before'])} earlier passes from the same&nbsp;orbit.</p>
     {figure_set(p.get('images'), up, title)}
+    {KEY_FLOOD if not passes else ""}
     <dl class="nums">
       <div><dt>Share of outline that darkened by 3 dB or more</dt><dd>{r['share_of_outline_dropped_3db'] * 100:.0f}%</dd></div>
-      <div><dt>Median change in the outline (below zero is darker)</dt><dd>{-r['median_drop_db_in_outline']:+.1f} dB</dd></div>
-      <div><dt>Share of outline the radar measured</dt><dd>{r['outline_share_measured'] * 100:.0f}%</dd></div>
+      <div><dt>Median change in the outline (below zero is darker)</dt><dd>{minus(f"{-r['median_drop_db_in_outline']:+.1f}")} dB</dd></div>
+      <div><dt>Share of outline inside the radar image</dt><dd>{r['outline_share_measured'] * 100:.0f}%</dd></div>
     </dl>
-    {f'<p class="land">Land inside the outline in 2021: {esc(land)}.</p>' if land else ''}
+    {f'<p class="land">In 2021 the land inside the outline was {esc(land)}.</p>' if land else ''}
   </section>""")
     links = "".join(f'<li><a href="{esc(l["url"])}">{esc(l.get("title") or l["url"])}</a></li>'
                     for l in f["links"] if safe_url(l.get("url")))
     body = f"""
 <article class="wrap detail">
-  <p class="back"><a href="{up}index.html#list">All floods and hotspots</a></p>
+  <p class="back"><a href="{up}index.html#list">Floods and hotspots</a></p>
   <h1>{esc(title)}</h1>
   <dl class="facts">{facts}</dl>
-  <p class="status"><span class="kind kind-flood">Radar</span> {esc(status)}.{reason}</p>
+  <p class="status">{esc(flood_status(cov))}</p>
   {''.join(passes)}
-  <p class="key">Dark areas in the radar images are smooth surfaces such as open water. In the change image, blue marks ground that turned darker after the flood. The orange line is the flood outline from EONET.</p>
   {f'<section><h2>Published flood maps</h2><ul class="links">{links}</ul></section>' if links else ''}
 </article>"""
     desc = f"NASA EONET last recorded this flood in {f['place']} on {day(e['d'], True)}. The page shows its Sentinel-1 radar check."
@@ -502,12 +530,11 @@ def daily_chart(daily):
         if v:
             bars.append(f'<rect x="{k * bw + 1:.1f}" y="{130 - hgt:.1f}" width="{max(bw - 2, 1):.1f}" height="{hgt:.1f}"><title>{day(d)}: {v:,.1f} ha</title></rect>')
     return f"""<figure class="chart">
-  <svg viewBox="0 0 640 150" role="img" aria-label="Alerted area by day, {day(days[0])} to {day(days[-1])}, largest day {top:,.0f} ha">
+  <svg viewBox="0 0 640 132" role="img" aria-label="Alerted area by day, {day(days[0])} to {day(days[-1])}, largest day {top:,.0f} ha">
     <line x1="0" x2="640" y1="130.5" y2="130.5"/>
     {''.join(bars)}
-    <text x="0" y="146">{day(days[0])}</text><text x="640" y="146" text-anchor="end">{day(days[-1])}</text>
-    <text x="0" y="10">{top:,.0f} ha</text>
   </svg>
+  <div class="chart-axis"><span>{day(days[0])}</span><span>Largest day {top:,.0f} ha</span><span>{day(days[-1])}</span></div>
   <figcaption>Alerted area by day of first detection</figcaption>
 </figure>"""
 
@@ -524,36 +551,38 @@ def hotspot_page(s):
         f"{' <span class=flag>source missing in this region</span>' if k in (r.get('missing_systems') or []) else ''}</dd></div>"
         for k, v in seen.items())
     rows = [("Region", esc(r["region"])), ("Center", pos), ("First alert", day(r["first_alert"], True)),
-            ("Latest alert", day(r["last_alert"], True)), ("0.1° squares", str(len(r.get("cells", []))))]
+            ("Latest alert", day(r["last_alert"], True)), ("Squares of 0.1° (about 11 km)", str(len(r.get("cells", [])))),
+            ("Hotspot ID", esc(r["id"]))]
     facts = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in rows)
     if ev:
         x = ev["results"]
         check = f"""
-    <p class="status"><span class="kind kind-forest">Sentinel-2</span> Measured. Greenness (NDVI) changed by {-x['ndvi_drop_alerted']:+.2f} on the alerted ground and by {-x['ndvi_drop_comparison']:+.2f} in nearby forest with no alerts, so greenness fell {abs(x['ndvi_drop_excess']):.2f} {'more' if x['ndvi_drop_excess'] >= 0 else 'less'} on the alerted&nbsp;ground.</p>
+    <p class="status">Sentinel-2 measured this hotspot. Greenness (NDVI) changed by {minus(f"{-x['ndvi_drop_alerted']:+.2f}")} on the alerted ground and by {minus(f"{-x['ndvi_drop_comparison']:+.2f}")} in nearby forest with no alerts, so greenness fell {abs(x['ndvi_drop_excess']):.2f} {'more' if x['ndvi_drop_excess'] >= 0 else 'less'} on the alerted&nbsp;ground.</p>
     {figure_set(ev.get('images'), up, title)}
     <p class="key">Before images from {day(ev['inputs']['before'][0]['date'], True)} to {day(ev['inputs']['before'][-1]['date'], True)}; after images through {day(ev['inputs']['after'][-1]['date'], True)}. Yellow marks the alerted pixels. In the change image, red marks ground that lost greenness; gray marks cloud or&nbsp;haze.</p>
-    <p class="key">{x['alerted_pixels_measured']:,} of {ev['inputs']['alerts']['counted_pixels']:,} alerted pixels were clear in both the before and after images. A drop at least 0.10 larger than in nearby forest supports the alerts; smaller differences can mean partial clearing, fire under the canopy or alerts that weren't clearing.</p>"""
+    <p class="key">{x['alerted_pixels_measured']:,} of {ev['inputs']['alerts']['counted_pixels']:,} alerted pixels were clear in both the before and after images. A drop at least 0.10 larger than in nearby forest supports the alerts; smaller differences can come from partial clearing or fire under the canopy, and some alerts mark no clearing at&nbsp;all.</p>"""
     else:
         status = COVERAGE_FOREST.get(cov["status"], cov["status"]) if cov else "Not checked yet"
         reason = f" {esc(plain_reason(cov['reason']))}" if cov and cov.get("reason") else ""
-        check = f'<p class="status"><span class="kind kind-forest">Sentinel-2</span> {esc(status)}.{reason}</p>'
+        lead = {"cannot_say": "Sentinel-2 can\u2019t say.", "outside_coverage": "No Sentinel-2 image covers this hotspot from before the alerts."}.get((cov or {}).get("status"), "Not checked yet.")
+        check = f'<p class="status">{esc(lead)}{reason}</p>'
     body = f"""
 <article class="wrap detail">
-  <p class="back"><a href="{up}index.html#list">All floods and hotspots</a></p>
+  <p class="back"><a href="{up}index.html#list">Floods and hotspots</a></p>
   <h1>{esc(title)}</h1>
-  <p class="big">Alerts covered {r['alerted_area_ha']:,.0f} ha of forest in the 28 days through {day(r['source']['window'][1], True)}</p>
+  <p class="big">Alerts covered {r['alerted_area_ha']:,.0f} ha of forest in the 28 days through {day(r['source']['window'][1], True)}.</p>
   <dl class="facts">{facts}</dl>
   {daily_chart(r.get('daily_alerted_area_ha') or {})}
   <section>
     <h2>Alert systems that detected it</h2>
     <dl class="nums sys">{sys_rows}</dl>
-    <p class="key">Area each system detected inside the forest mask during the 28 days. The hotspot counts only confident alerts in natural forest that GLAD-L, GLAD-S2 or RADD also&nbsp;detected.</p>
+    <p class="key">Area each system detected on forest land during the 28 days. The hotspot total counts only confident alerts in natural forest that GLAD-L, GLAD-S2 or RADD also&nbsp;detected.</p>
   </section>
   <section>
     <h2>Satellite check</h2>
     {check}
   </section>
-  <p class="key">Global Integrated Disturbance Alerts, version {esc(r['source']['version'])}, CC BY 4.0. Hotspot&nbsp;ID&nbsp;{esc(r['id'])}.</p>
+  <p class="key">Global Integrated Disturbance Alerts {esc(r['source']['version'])}, CC BY&nbsp;4.0.</p>
 </article>"""
     desc = (f"Alerts covered {r['alerted_area_ha']:,.0f} ha of forest in {where} in the 28 days through {day(r['source']['window'][1], True)}. "
             f"The page lists the alert systems that detected them and the Sentinel-2 check.")
@@ -576,6 +605,22 @@ def used_images(data):
         if s["evidence"]:
             used |= set((s["evidence"].get("images") or {}).values())
     return used
+
+
+def prune_pages(data):
+    """Delete detail pages of floods and hotspots no longer on the list. Git history keeps them."""
+    keep = {("floods", f["id"]) for f in data["floods"]} | {("hotspots", s["id"]) for s in data["hotspots"]}
+    gone = 0
+    for kind in ("floods", "hotspots"):
+        for d in sorted((ROOT / kind).glob("*")):
+            if d.is_dir() and (kind, d.name) not in keep:
+                page = d / "index.html"
+                if page.exists():
+                    page.unlink()
+                if not any(d.iterdir()):
+                    d.rmdir()
+                gone += 1
+    print(f"removed {gone} pages no longer on the list")
 
 
 def prune_images(data):
@@ -616,6 +661,7 @@ def main(argv):
           + (f" as of {CUTOFF[:10]}" if CUTOFF else "") + (f" in {out}" if out != ROOT else ""))
     if "--prune-images" in argv and not CUTOFF and out == ROOT:
         prune_images(data)
+        prune_pages(data)
 
 
 if __name__ == "__main__":
