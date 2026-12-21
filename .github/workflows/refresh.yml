@@ -3,8 +3,9 @@ name: floods
 # Every six hours: take a fresh NASA EONET snapshot, record the flood list, look for published
 # flood maps, measure floods that have a new Sentinel-1 radar pass since their last record, and
 # rebuild the site. Commits only when something changed; a failed step commits nothing, and the
-# next run tries again. No key is needed. Start it by hand from the Actions tab with
-# "Run workflow". GitHub pauses scheduled workflows after 60 days without a push by a person;
+# next run tries again. EONET is read up to 3 times, 5 minutes apart, so a short outage does not
+# fail the run; the run also fails, and keeps the last snapshot, when EONET's floods list is
+# missing. No key is needed. Start it by hand from the Actions tab with "Run workflow". GitHub pauses scheduled workflows after 60 days without a push by a person;
 # re-enable it from the Actions tab if that happens.
 
 on:
@@ -36,7 +37,19 @@ jobs:
         run: pip install -r requirements-evidence.txt
       - name: Snapshot EONET and record the flood list
         run: |
-          python3 fetch_data.py
+          ok=0
+          for attempt in 1 2 3; do
+            if python3 fetch_data.py && python3 -c 'import json, sys; sys.exit("floods" in json.load(open("data/meta.json")).get("failed", []))'; then
+              ok=1
+              break
+            fi
+            echo "EONET or its floods list could not be read (attempt $attempt of 3)"
+            if [ "$attempt" -lt 3 ]; then sleep 300; fi
+          done
+          if [ "$ok" != 1 ]; then
+            echo "EONET still unreachable after 3 attempts; keeping the last snapshot"
+            exit 1
+          fi
           python3 record_events.py
       - name: Look for published flood maps
         run: python3 links.py
