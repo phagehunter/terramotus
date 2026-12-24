@@ -3,10 +3,10 @@
  "source_url": "https://eonet.gsfc.nasa.gov/",
  "api_docs": "https://eonet.gsfc.nasa.gov/docs/v3",
  "endpoint": "https://eonet.gsfc.nasa.gov/api/v3/categories/<category>?status=all&days=30&limit=1000",
- "snapshot": "2026-12-24T06:04:38Z",
+ "snapshot": "2026-12-24T13:53:01Z",
  "window_days": 30,
- "window_start": "2026-11-24T06:04:38Z",
- "events": 634,
+ "window_start": "2026-11-24T13:53:01Z",
+ "events": 632,
  "observations": 1282,
  "categories": {
   "drought": {
@@ -71,8 +71,8 @@
   },
   "wildfires": {
    "title": "Wildfires",
-   "returned": 595,
-   "events": 595
+   "returned": 594,
+   "events": 593
   }
  },
  "failed": [],
