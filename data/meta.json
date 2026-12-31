@@ -3,9 +3,9 @@
  "source_url": "https://eonet.gsfc.nasa.gov/",
  "api_docs": "https://eonet.gsfc.nasa.gov/docs/v3",
  "endpoint": "https://eonet.gsfc.nasa.gov/api/v3/categories/<category>?status=all&days=30&limit=1000",
- "snapshot": "2026-12-30T23:46:11Z",
+ "snapshot": "2026-12-31T06:21:30Z",
  "window_days": 30,
- "window_start": "2026-11-30T23:46:11Z",
+ "window_start": "2026-12-01T06:21:30Z",
  "events": 594,
  "observations": 1253,
  "categories": {
@@ -71,7 +71,7 @@
   },
   "wildfires": {
    "title": "Wildfires",
-   "returned": 572,
+   "returned": 557,
    "events": 557
   }
  },
